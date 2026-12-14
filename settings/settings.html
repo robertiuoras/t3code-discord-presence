@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T3 Code on Discord</title>
+<link rel="icon" href="/logo/t3.png">
+<style>
+  :root {
+    --bg: #0e1013; --panel: #16191e; --panel2: #1d2128; --line: #2a2f38;
+    --text: #e8eaed; --muted: #9aa1ac; --faint: #6b7280;
+    --accent: #3ddc97; --accent-ink: #062b1b; --warn: #f5b041; --bad: #f26d6d;
+    --card: #232428; --card2: #2b2d31;
+    --r: 10px;
+    font-family: "Inter", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.45; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 20px 60px; display: grid; grid-template-columns: 1fr 360px; gap: 28px; align-items: start; }
+  header { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; }
+  header img { width: 40px; height: 40px; border-radius: 10px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+  header p { margin: 2px 0 0; color: var(--muted); }
+  .status { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .pill { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--panel2); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+  .pill.ok { color: var(--accent); border-color: #1f5a41; }
+  .pill.bad { color: var(--bad); border-color: #5a2626; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; margin-bottom: 16px; }
+  section h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 14px; font-weight: 600; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; padding-top: 0; }
+  .row .lbl { flex: 1; min-width: 0; }
+  .row .lbl b { display: block; font-weight: 550; }
+  .row .lbl span { color: var(--faint); font-size: 12.5px; }
+  .seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 3px; gap: 2px; flex-wrap: wrap; }
+  .seg button { border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .seg button:hover { color: var(--text); }
+  .seg button[aria-pressed="true"] { background: var(--panel2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+  .seg button img { width: 16px; height: 16px; border-radius: 4px; }
+  .looks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .look { text-align: left; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px; cursor: pointer; color: var(--text); font: inherit; }
+  .look small { display: block; color: var(--faint); font-size: 12px; margin-top: 3px; }
+  .look[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .sw { position: relative; width: 40px; height: 22px; flex: none; border-radius: 99px; background: #3a3f48; border: 0; cursor: pointer; transition: background .15s; }
+  .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .sw[aria-checked="true"] { background: var(--accent); }
+  .sw[aria-checked="true"]::after { transform: translateX(18px); }
+  input[type=text], input[type=url] { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; font: inherit; }
+  input:focus { outline: none; border-color: var(--accent); }
+  button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent); }
+  .lines { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .lines label { font-size: 12px; color: var(--muted); display: grid; gap: 4px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .chip { font: 12px ui-monospace, Consolas, monospace; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; cursor: pointer; }
+  .chip:hover { border-color: var(--accent); }
+  .btnrow { display: grid; grid-template-columns: auto 140px 1fr; gap: 8px; align-items: center; margin-top: 8px; }
+  .hint { color: var(--faint); font-size: 12.5px; margin: 8px 0 0; }
+  .hidden { display: none !important; }
+  .dim { opacity: .45; pointer-events: none; }
+  /* preview */
+  aside { position: sticky; top: 20px; }
+  .dc { background: var(--card); border-radius: 12px; overflow: hidden; border: 1px solid #1a1b1e; }
+  .dc .banner { height: 60px; background: linear-gradient(120deg, #1f5a41, #13312a); }
+  .dc .body { padding: 14px 16px 16px; }
+  .dc .who { display: flex; align-items: center; gap: 10px; margin-top: -40px; }
+  .dc .av { width: 64px; height: 64px; border-radius: 50%; border: 5px solid var(--card); background: #4a5260; }
+  .dc .kind { font-size: 12px; font-weight: 700; color: #b5bac1; margin: 10px 0 8px; }
+  .act { display: flex; gap: 12px; background: var(--card2); border-radius: 8px; padding: 12px; }
+  .art { position: relative; width: 72px; height: 72px; flex: none; }
+  .art .big { width: 72px; height: 72px; border-radius: 10px; object-fit: cover; background: #111; }
+  .art .small { position: absolute; right: -5px; bottom: -5px; width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--card2); background: #111; object-fit: cover; }
+  .act .txt { min-width: 0; font-size: 13px; color: #dbdee1; }
+  .act .name { font-weight: 650; color: #f2f3f5; }
+  .act .txt div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* taste-lint-ignore clip-no-recovery full text via hover rule below and title attr */
+  .act:hover .txt div { white-space: normal; }
+  .act .time { color: #6ad19f; font-size: 12.5px; }
+  .dc .btns { display: grid; gap: 8px; margin-top: 10px; }
+  .dc .btns div { background: #4e5058; color: #fff; text-align: center; padding: 7px; border-radius: 4px; font-size: 13px; }
+  .empty { color: var(--muted); padding: 18px 4px; text-align: center; }
+  .ais { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .ai { display: flex; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; font-size: 13px; }
+  .ai img { width: 18px; height: 18px; border-radius: 4px; }
+  .note { color: var(--faint); font-size: 12px; margin-top: 10px; }
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--accent); color: var(--accent-ink); font-weight: 650; padding: 8px 16px; border-radius: 8px; opacity: 0; transition: .2s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: translateX(-50%); }
+  .toast.err { background: var(--bad); color: #2b0707; }
+  .skeleton { height: 96px; border-radius: 8px; background: linear-gradient(90deg, var(--card2), #34363c, var(--card2)); background-size: 200% 100%; }
+  @media (prefers-reduced-motion: no-preference) { .skeleton { animation: sh 1.2s 8; } }
+  @keyframes sh { to { background-position: -200% 0; } }
+  @media (max-width: 860px) {
+    main { grid-template-columns: minmax(0, 1fr); }
+    #form, aside { min-width: 0; }
+    .looks { min-width: 0; }
+    .look { min-width: 0; }
+    aside { position: static; order: -1; }
+    header { flex-wrap: wrap; }
+    .status { margin-left: 0; justify-content: flex-start; }
+    .looks { grid-template-columns: 1fr 1fr; }
+    header > div { min-width: 0; flex: 1 1 200px; }
+    .row { flex-wrap: wrap; }
+    .row .lbl { flex: 1 1 100%; }
+    .seg { max-width: 100%; }
+    main { padding: 18px 12px 48px; }
+    .lines { grid-template-columns: 1fr; }
+    .btnrow { grid-template-columns: auto 1fr; }
+    .btnrow input[type=url] { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="/logo/t3.png" alt="T3 Code">
+    <div>
+      <h1>T3 Code on Discord</h1>
+      <p>What your Discord profile shows while your chats work.</p>
+    </div>
+    <div class="status" id="status"><span class="pill">Loading</span></div>
+  </header>
+
+  <div id="form">
+    <section>
+      <div class="row">
+        <div class="lbl"><b>Show T3 Code on Discord</b><span>Off clears the card at once.</span></div>
+        <button class="sw" role="switch" data-k="on" aria-label="Show T3 Code on Discord"></button>
+      </div>
+      <div class="row">
+        <div class="lbl"><b>Pause</b><span id="pauseText">Hide the card for a while, then it comes back.</span></div>
+        <div class="seg" id="pause">
+          <button data-min="30">30 min</button><button data-min="60">1 h</button><button data-min="240">4 h</button><button data-min="0">Resume</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="looks">
+      <h2>Look</h2>
+      <div class="looks">
+        <button class="look" data-look="ai">By AI<small>3 Claude · 2 Antigravity</small></button>
+        <button class="look" data-look="counts">Counts<small>5 chats running</small></button>
+        <button class="look" data-look="projects">Projects<small>in my-app, website</small></button>
+        <button class="look" data-look="custom">Your own<small>write both lines</small></button>
+      </div>
+      <div id="custom" class="hidden" style="margin-top:14px">
+        <div class="lines">
+          <label>Top line while working<input type="text" data-line="busy1" maxlength="128"></label>
+          <label>Second line while working<input type="text" data-line="busy2" maxlength="128"></label>
+          <label>Top line when idle<input type="text" data-line="idle1" maxlength="128"></label>
+          <label>Second line when idle<input type="text" data-line="idle2" maxlength="128"></label>
+        </div>
+        <div class="chips" id="chips"></div>
+        <p class="hint">Click a word to add it to the line you last clicked. Discord shows two lines of up to 128 letters.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>What it says</h2>
+      <div class="row">
+        <div class="lbl"><b>Name the model</b><span>"2 Opus 5.5 · 1 Sonnet 5.5" instead of "3 Claude".</span></div>
+        <button class="sw" role="switch" data-k="models" aria-label="Name the model"></button>
+      </div>
+      <div class="row">
+        <div class="lbl"><b>Count helper chats</b><span>Chats another chat started for itself.</span></div>
+        <button class="sw" role="switch" data-k="helpers" aria-label="Count helper chats"></button>
+      </div>
+      <div class="row">
+        <div class="lbl"><b>Show project folders</b><span>Everyone who opens your profile can read them.</span></div>
+        <button class="sw" role="switch" data-k="projects" aria-label="Show project folders"></button>
+      </div>
+      <div class="row" id="maxRow">
+        <div class="lbl"><b>Folders on the line</b><span>The rest show as +2.</span></div>
+        <div class="seg" data-k="projectsMax"><button data-v="1">1</button><button data-v="2">2</button><button data-v="3">3</button><button data-v="4">4</button></div>
+      </div>
+      <div class="row" style="display:block">
+        <div class="lbl" style="margin-bottom:8px"><b>Never show these folders</b><span>Comma between names, e.g. a client's folder.</span></div>
+        <input type="text" id="hide" placeholder="client-site, private-notes">
+      </div>
+      <div class="row">
+        <div class="lbl"><b>Show how long it has been going</b><span>Timer from the oldest running chat.</span></div>
+        <button class="sw" role="switch" data-k="elapsed" aria-label="Show how long it has been going"></button>
+      </div>
+      <div class="row">
+        <div class="lbl"><b>When nothing runs</b></div>
+        <div class="seg" data-k="whenIdle"><button data-v="card">Show idle</button><button data-v="hide">Hide card</button></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Pictures</h2>
+      <div class="row">
+        <div class="lbl"><b>Big picture</b></div>
+        <div class="seg" data-k="bigPicture"><button data-v="t3"><img src="/logo/t3.png" alt="">T3 Code</button><button data-v="ai"><img src="/logo/claude.png" alt="">Busiest AI</button></div>
+      </div>
+      <div class="row">
+        <div class="lbl"><b>Small picture</b><span>The corner badge.</span></div>
+        <div class="seg" data-k="smallPicture"><button data-v="ai">Busiest AI</button><button data-v="t3">T3 Code</button><button data-v="none">None</button></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Buttons</h2>
+      <div id="buttons"></div>
+      <p class="hint">Up to two. Other people see them; Discord hides them on your own profile. Links must start with https://</p>
+    </section>
+  </div>
+
+  <aside>
+    <div class="dc">
+      <div class="banner"></div>
+      <div class="body">
+        <div class="who"><div class="av"></div></div>
+        <div class="kind">PLAYING</div>
+        <div id="preview"><div class="skeleton"></div></div>
+      </div>
+    </div>
+    <div class="ais" id="ais"></div>
+    <div class="note" id="note"></div>
+  </aside>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const LOGOS = { claudeAgent: 'claude', claude: 'claude', codex: 'openai', antigravity: 'antigravity', cursor: 'cursor' }
+const TOKENS = ['{ai}', '{running}', '{chats}', '{models}', '{providers}', '{top}', '{projects}', '{project}', '{today}']
+let S = null, state = null, lastInput = null, saveTimer = null
+const $ = (s, el = document) => el.querySelector(s)
+const $$ = (s, el = document) => [...el.querySelectorAll(s)]
+const esc = (x) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+
+function toast(msg, err) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '')
+  clearTimeout(toast.h); toast.h = setTimeout(() => (t.className = 'toast'), 1400)
+}
+
+// Discord's picture for a key: our uploaded "icon" is the T3 logo; a https link is the AI's own logo.
+function pic(key) {
+  if (!key) return null
+  if (key === 'icon') return '/logo/t3.png'
+  for (const [host, f] of [['claude.ai', 'claude'], ['openai.com', 'openai'], ['antigravity.google', 'antigravity'], ['cursor.com', 'cursor']]) if (key.includes(host)) return `/logo/${f}.png`
+  return key
+}
+
+function ago(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0') + ' elapsed'
+}
+
+function renderPreview(a) {
+  const box = $('#preview')
+  if (!S.on) { box.innerHTML = '<div class="empty">Card is off. Discord shows nothing.</div>'; return }
+  if (S.pausedUntil > Date.now()) { box.innerHTML = '<div class="empty">Paused. Discord shows nothing.</div>'; return }
+  if (!a) { box.innerHTML = '<div class="empty">Nothing running and the idle card is hidden.</div>'; return }
+  const big = pic(a.assets?.large_image), small = pic(a.assets?.small_image)
+  box.innerHTML = `<div class="act">
+      <div class="art">${big ? `<img class="big" src="${esc(big)}" alt="" title="${esc(a.assets.large_text)}">` : ''}${small ? `<img class="small" src="${esc(small)}" alt="" title="${esc(a.assets.small_text)}">` : ''}</div>
+      <div class="txt"><div class="name">T3 Code</div>${a.details ? `<div title="${esc(a.details)}">${esc(a.details)}</div>` : ''}${a.state ? `<div title="${esc(a.state)}">${esc(a.state)}</div>` : ''}${a.timestamps ? `<div class="time" data-start="${a.timestamps.start}">${ago(Date.now() - a.timestamps.start)}</div>` : ''}</div>
+    </div>` + (a.buttons ? `<div class="btns">${a.buttons.map((b) => `<div>${esc(b.label)}</div>`).join('')}</div>` : '')
+}
+
+function renderStatus() {
+  const pills = []
+  if (!state.helper) pills.push('<span class="pill bad" title="It starts with Windows">Presence helper off</span>')
+  else pills.push(state.discord.connected ? '<span class="pill ok">Discord linked</span>' : '<span class="pill bad">Discord not open</span>')
+  pills.push(state.t3Open ? '<span class="pill ok">T3 Code open</span>' : '<span class="pill">T3 Code closed</span>')
+  if (state.discord.error) pills.push(`<span class="pill bad" title="${esc(state.discord.error)}">Discord refused</span>`)
+  $('#status').innerHTML = pills.join('')
+  $('#ais').innerHTML = (state.running || []).map((p) => `<span class="ai">${LOGOS[p.provider] ? `<img src="/logo/${LOGOS[p.provider]}.png" alt="">` : ''}${p.n} ${esc(p.label)}</span>`).join('')
+  $('#note').textContent = state.running?.length ? 'Running now, as counted for the card.' : 'Nothing running right now; the preview shows the idle card.'
+}
+
+function renderForm() {
+  $$('.sw').forEach((b) => b.setAttribute('aria-checked', String(!!S[b.dataset.k])))
+  $$('.look').forEach((b) => b.setAttribute('aria-pressed', String(S.look === b.dataset.look)))
+  $$('.seg[data-k]').forEach((g) => $$('button', g).forEach((b) => b.setAttribute('aria-pressed', String(String(S[g.dataset.k]) === b.dataset.v))))
+  $('#custom').classList.toggle('hidden', S.look !== 'custom')
+  $('#maxRow').classList.toggle('dim', !S.projects && S.look === 'ai')
+  for (const i of $$('[data-line]')) if (document.activeElement !== i) i.value = S.lines[i.dataset.line] ?? ''
+  if (document.activeElement !== $('#hide')) $('#hide').value = S.hideProjects.join(', ')
+  const p = S.pausedUntil > Date.now()
+  $('#pauseText').textContent = p ? 'Paused until ' + new Date(S.pausedUntil).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.' : 'Hide the card for a while, then it comes back.'
+  renderButtons()
+}
+
+function renderButtons() {
+  const box = $('#buttons')
+  if (box.contains(document.activeElement)) return
+  const list = [...S.buttons]
+  while (list.length < 2) list.push({ label: '', url: '', on: false })
+  box.innerHTML = list.map((b, i) => `<div class="btnrow" data-i="${i}">
+      <button class="sw" role="switch" aria-checked="${b.on && !!b.label}" aria-label="Button ${i + 1} on"></button>
+      <input type="text" maxlength="32" placeholder="Label" value="${esc(b.label)}">
+      <input type="url" maxlength="512" placeholder="https://" value="${esc(b.url)}">
+    </div>`).join('')
+}
+
+function readButtons() {
+  return $$('#buttons .btnrow').map((r) => {
+    const [label, url] = $$('input', r).map((i) => i.value.trim())
+    return { label, url, on: $('.sw', r).getAttribute('aria-checked') === 'true' }
+  }).filter((b) => b.label || b.url)
+}
+
+async function save(now) {
+  clearTimeout(saveTimer)
+  const go = async () => {
+    try {
+      const r = await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(S) })
+      if (!r.ok) throw new Error(r.status)
+      const j = await r.json()
+      S = j.settings
+      renderForm(); renderPreview(j.preview)
+      toast('Saved')
+    } catch { toast('Failed', true) }
+  }
+  if (now) go(); else saveTimer = setTimeout(go, 450)
+}
+
+function wire() {
+  document.addEventListener('click', (e) => {
+    const sw = e.target.closest('.sw')
+    if (sw && sw.dataset.k) { S[sw.dataset.k] = !S[sw.dataset.k]; renderForm(); return save(true) }
+    if (sw && sw.closest('#buttons')) {
+      sw.setAttribute('aria-checked', String(sw.getAttribute('aria-checked') !== 'true'))
+      S.buttons = readButtons(); return save(true)
+    }
+    const look = e.target.closest('.look')
+    if (look) { S.look = look.dataset.look; renderForm(); return save(true) }
+    const segBtn = e.target.closest('.seg[data-k] button')
+    if (segBtn) {
+      const k = segBtn.parentElement.dataset.k
+      S[k] = k === 'projectsMax' ? Number(segBtn.dataset.v) : segBtn.dataset.v
+      renderForm(); return save(true)
+    }
+    const pause = e.target.closest('#pause button')
+    if (pause) { const m = Number(pause.dataset.min); S.pausedUntil = m ? Date.now() + m * 60_000 : 0; renderForm(); return save(true) }
+    const chip = e.target.closest('.chip')
+    if (chip) {
+      const i = lastInput || $('[data-line="busy1"]')
+      const at = i.selectionStart ?? i.value.length
+      i.value = (i.value.slice(0, at) + chip.textContent + i.value.slice(i.selectionEnd ?? at)).slice(0, 128)
+      S.lines[i.dataset.line] = i.value; i.focus(); return save()
+    }
+  })
+  document.addEventListener('input', (e) => {
+    const i = e.target
+    if (i.dataset.line) { S.lines[i.dataset.line] = i.value; lastInput = i; return save() }
+    if (i.id === 'hide') { S.hideProjects = i.value.split(',').map((x) => x.trim()).filter(Boolean); return save() }
+    if (i.closest('#buttons')) {
+      const row = i.closest('.btnrow')
+      const [label] = $$('input', row)
+      $('.sw', row).setAttribute('aria-checked', String(!!label.value.trim()))
+      S.buttons = readButtons(); return save()
+    }
+  })
+  document.addEventListener('focusin', (e) => { if (e.target.dataset?.line) lastInput = e.target })
+  $('#chips').innerHTML = TOKENS.map((t) => `<button class="chip" type="button">${t}</button>`).join('')
+}
+
+async function load(first) {
+  try {
+    const r = await fetch('/api/state', { cache: 'no-store' })
+    if (!r.ok) throw new Error(r.status)
+    state = await r.json()
+    if (first || !document.activeElement || document.activeElement === document.body) S = state.settings
+    renderStatus(); renderForm(); renderPreview(state.preview)
+  } catch {
+    $('#status').innerHTML = '<span class="pill bad">Settings closed</span>'
+    $('#preview').innerHTML = '<div class="empty">This window closed itself to save power. Open T3 Discord settings from the Start menu again.</div>'
+  }
+}
+
+wire()
+load(true)
+setInterval(() => load(false), 5000)
+setInterval(() => $$('.time[data-start]').forEach((t) => (t.textContent = ago(Date.now() - Number(t.dataset.start)))), 1000)
+</script>
+</body>
+</html>

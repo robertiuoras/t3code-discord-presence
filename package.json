@@ -1,0 +1,17 @@
+{
+  "name": "t3code-discord-presence",
+  "version": "1.0.0",
+  "description": "Discord Rich Presence for T3 Code: how many chats are running, on which AI, with logos. Zero dependencies.",
+  "type": "module",
+  "bin": { "t3code-discord-presence": "t3-discord-presence.mjs" },
+  "scripts": {
+    "start": "node t3-discord-presence.mjs",
+    "settings": "node t3-discord-presence.mjs --settings",
+    "print": "node t3-discord-presence.mjs --print",
+    "once": "node t3-discord-presence.mjs --once",
+    "test": "node --test t3-discord-presence.test.mjs"
+  },
+  "engines": { "node": ">=22.5" },
+  "keywords": ["t3code", "t3-code", "discord", "rich-presence", "discord-rpc", "claude", "codex", "antigravity"],
+  "license": "MIT"
+}
