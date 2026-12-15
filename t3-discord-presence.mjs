@@ -77,7 +77,7 @@ export function prettyModel(id) {
 
 export const DEFAULT_SETTINGS = Object.freeze({
   on: true,
-  /** ai = "3 Claude · 2 Antigravity"; counts = numbers only; projects = numbers + folders; custom = own lines */
+  /** ai = "4 Claude chats running" / "6 chats · 3 Claude, 3 Antigravity"; counts = numbers only; projects = numbers + folders; custom = own lines */
   look: 'ai',
   /** name the model ("2 Opus 5.5") instead of the AI ("2 Claude") */
   models: false,
@@ -93,7 +93,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   elapsed: true,
   /** big picture: the T3 logo, or the logo of the AI doing the most */
   bigPicture: 't3',
-  /** small corner picture: the busiest AI's logo, the T3 logo, or nothing */
+  /** small corner picture: the AI's logo (only when one AI runs everything), the T3 logo, or nothing */
   smallPicture: 'ai',
   /** when nothing runs: 'card' (idle lines) or 'hide' (no presence) */
   whenIdle: 'card',
@@ -175,7 +175,10 @@ export function readCounts(dbPath = DB, now = Date.now()) {
     const today = db
       .prepare(`select count(distinct thread_id) n from orchestration_v2_projection_runs where requested_at >= ?`)
       .get(dayAgo).n
-    const running = rows.map((r) => {
+    // one chat = one count, even if T3 left two runs open on it (newest run wins)
+    const newest = new Map()
+    for (const r of rows) if (!newest.has(r.thread) || r.at > newest.get(r.thread).at) newest.set(r.thread, r)
+    const running = [...newest.values()].map((r) => {
       let model = ''
       try { model = JSON.parse(r.payload || '{}')?.modelSelection?.model ?? '' } catch {}
       return {
@@ -227,6 +230,13 @@ export function tokens(counts, s) {
   const shown = t.projects.slice(0, s.projectsMax)
   const more = t.projects.length - shown.length
   const today = Number(counts.today) || 0
+  const groups = s.models ? t.models : t.providers
+  const total = t.chats.length
+  // "4 Claude chats running" for one AI; "6 chats · 3 Claude, 3 Antigravity" for a mix, so the
+  // line never reads as if every chat were one AI or sat in the first folder
+  const aichats = !total ? '' : groups.length === 1
+    ? `${total} ${groups[0].label} ${plural(total, 'chat')} running`
+    : `${total} chats · ${groups.map((e) => `${e.n} ${e.label}`).join(', ')}`
   return {
     running: String(t.chats.length),
     chats: plural(t.chats.length, 'chat'),
@@ -234,7 +244,9 @@ export function tokens(counts, s) {
     providers: list(t.providers),
     models: list(t.models),
     top: t.providers[0]?.label ?? '',
+    aichats,
     projects: shown.join(', ') + (more > 0 ? ` +${more}` : ''),
+    where: shown.length ? `${t.projects.length === 1 ? 'Project' : 'Projects'}: ${shown.join(', ')}${more > 0 ? ` +${more}` : ''}` : '',
     project: shown[0] ?? '',
     today: String(today),
     todaychats: plural(today, 'chat'),
@@ -255,7 +267,7 @@ export function lookLines(s) {
   const idle = { idle1: 'Idle in T3 Code', idle2: '{today} {todaychats} today' }
   if (s.look === 'counts') return { busy1: '{running} {chats} running', busy2: '{today} {todaychats} today', ...idle }
   if (s.look === 'projects') return { busy1: '{running} {chats} running', busy2: 'in {projects}', ...idle }
-  return { busy1: '{ai}', busy2: s.projects ? 'in {projects}' : '{running} {chats} running', ...idle }
+  return { busy1: '{aichats}', busy2: s.projects ? '{where}' : '', ...idle }
 }
 
 /** Discord activity for these counts and settings, or null for "show nothing". */
@@ -270,7 +282,7 @@ export function buildActivity(counts, settings = DEFAULT_SETTINGS, now = Date.no
   if (!busy && s.whenIdle === 'hide') return null
   const L = lookLines(s)
   // A line naming a folder is dropped when no folder may be shown, never left as "in ".
-  const noFolder = (tpl) => /\{projects?\}/.test(tpl) && !tok.projects
+  const noFolder = (tpl) => /\{(projects?|where)\}/.test(tpl) && !tok.projects
   const lines = (busy ? [L.busy1, L.busy2] : [L.idle1, L.idle2])
     .filter((tpl) => tpl && !noFolder(tpl))
     .map((tpl) => fill(tpl, tok).slice(0, TEXT_MAX))
@@ -278,8 +290,10 @@ export function buildActivity(counts, settings = DEFAULT_SETTINGS, now = Date.no
   const a = {}
   if (lines[0]) a.details = lines[0]
   if (lines[1]) a.state = lines[1]
-  const top = busy ? t.providers[0] : null
-  const aiLogo = top ? PROVIDERS[top.provider]?.logo : null
+  // an AI logo only when one AI is doing all the work; a mix shows the T3 logo alone, since
+  // one maker's logo over "3 Claude, 3 Antigravity" would say the wrong thing
+  const solo = busy && t.providers.length === 1 ? t.providers[0] : null
+  const aiLogo = solo ? PROVIDERS[solo.provider]?.logo : null
   const aiText = (tok.ai || '').slice(0, TEXT_MAX)
   const assets = {}
   if (s.bigPicture === 'ai' && aiLogo) {

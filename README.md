@@ -4,14 +4,14 @@ Shows what [T3 Code](https://t3.codes) is doing on your Discord profile: how man
 
 ```
 T3 Code
-3 Claude · 2 Antigravity
-in my-app, website
+5 chats · 3 Claude, 2 Antigravity
+Projects: my-app, website
 12:04 elapsed
 ```
 
 ![Settings window](docs/settings.png)
 
-- **Per-AI counts with logos**: Claude, Codex (OpenAI), Antigravity, Cursor. Optionally per model.
+- **Per-AI counts with logos**: Claude, Codex (OpenAI), Antigravity, Cursor. Optionally per model. The AI's logo shows only when one AI runs every chat; a mix shows the T3 logo alone.
 - **Private where it matters**: only counts, AI/model names and project folder names. Never a chat title or message. Hide any folder, or all of them.
 - **Light**: one small Node process, zero dependencies, wakes only when T3 Code writes its state. No server runs in the background.
 - **Settings window** that opens on demand and closes itself, or edit one JSON file by hand.
@@ -63,7 +63,7 @@ The code supports Discord's unix socket and `pgrep`, but has only been tested on
 | Key | Values | What it does |
 |---|---|---|
 | `on` | `true` / `false` | Master switch; `false` clears the card at once |
-| `look` | `ai`, `counts`, `projects`, `custom` | `ai` = "3 Claude · 2 Antigravity"; `counts` = "5 chats running"; `projects` = counts plus folders; `custom` = your `lines` |
+| `look` | `ai`, `counts`, `projects`, `custom` | `ai` = "4 Claude chats running" or "5 chats · 3 Claude, 2 Antigravity"; `counts` = "5 chats running"; `projects` = counts plus folders; `custom` = your `lines` |
 | `models` | bool | Name models instead of AIs |
 | `projects` | bool | Show project folder names (anyone who views your profile can read them) |
 | `projectsMax` | 1-4 | Folders on the line; the rest show as `+2` |
@@ -83,6 +83,8 @@ Tokens for `lines`:
 |---|---|
 | `{running}` | number of chats running |
 | `{chats}` | "N chats" |
+| `{aichats}` | "4 Claude chats running" (one AI) or "5 chats · 3 Claude, 2 Antigravity" |
+| `{where}` | "Projects: my-app, website" |
 | `{ai}` | AIs, or models when `models` is on |
 | `{providers}` | AIs ("3 Claude · 2 Codex") |
 | `{models}` | models |
@@ -92,7 +94,7 @@ Tokens for `lines`:
 | `{today}` | chats run today |
 | `{todaychats}` | "N chats" today |
 
-A line whose `{projects}` would come out empty is dropped.
+A line whose `{projects}` or `{where}` would come out empty is dropped.
 
 ## Check it
 

@@ -41,14 +41,13 @@ test('counts live runs only: skips archived threads and runs older than 12 h', (
   assert.deepEqual(c.running.filter((r) => r.helper).map((r) => r.model), ['claude-sonnet-5-5'])
 })
 
-test('default card: "2 Claude · 2 Antigravity" with the busiest AI logo, never a thread title', () => {
+test('mixed AIs: "4 chats · 2 Antigravity, 2 Claude", T3 logo only, never a thread title', () => {
   const { f, now } = fixture()
   const a = buildActivity(readCounts(f, now), {}, now)
-  assert.equal(a.details, '2 Antigravity · 2 Claude')
-  assert.equal(a.state, 'in my-app, website, acme-client')
+  assert.equal(a.details, '4 chats · 2 Antigravity, 2 Claude')
+  assert.equal(a.state, 'Projects: my-app, website, acme-client')
   assert.equal(a.assets.large_image, 'icon')
-  assert.match(a.assets.small_image, /^https:\/\/(antigravity\.google|claude\.ai)\/apple-touch-icon\.png$/)
-  assert.equal(a.assets.small_text, a.details)
+  assert.equal(a.assets.small_image, undefined, 'one maker logo over a mix would mislead')
   assert.equal(a.timestamps.start, now - 2 * 3600_000)
   assert.doesNotMatch(JSON.stringify(a), /Jane|helper/)
 })
@@ -56,8 +55,8 @@ test('default card: "2 Claude · 2 Antigravity" with the busiest AI logo, never 
 test('model names, helpers off, hidden projects', () => {
   const { f, now } = fixture()
   const a = buildActivity(readCounts(f, now), { models: true, helpers: false, hideProjects: ['ACME-client'], projectsMax: 1 }, now)
-  assert.equal(a.details, '2 Gemini 4 Neon · 1 Opus 5.5')
-  assert.equal(a.state, 'in my-app +1')
+  assert.equal(a.details, '3 chats · 2 Gemini 4 Neon, 1 Opus 5.5')
+  assert.equal(a.state, 'Projects: my-app +1')
   assert.doesNotMatch(JSON.stringify(a), /acme|Sonnet/i)
 })
 
@@ -66,7 +65,7 @@ test('every folder hidden drops the folder line instead of "in "', () => {
   const a = buildActivity(readCounts(f, now), { hideProjects: 'my-app, website, acme-client' }, now)
   assert.equal(a.state, undefined)
   const b = buildActivity(readCounts(f, now), { projects: false }, now)
-  assert.equal(b.state, '4 chats running')
+  assert.equal(b.state, undefined)
 })
 
 test('custom lines, AI as big picture, buttons need https', () => {
@@ -78,8 +77,7 @@ test('custom lines, AI as big picture, buttons need https', () => {
   }, now)
   assert.equal(a.details, '4 agents: 2 Antigravity · 2 Claude')
   assert.equal(a.state, 'top Antigravity')
-  assert.match(a.assets.large_image, /^https:/)
-  assert.equal(a.assets.small_image, 'icon')
+  assert.equal(a.assets.large_image, 'icon', 'mixed AIs: no single AI logo')
   assert.deepEqual(a.buttons, [{ label: 'T3 Code', url: 'https://t3.codes' }])
 })
 
@@ -94,6 +92,23 @@ test('idle card, hide when idle, off, paused', () => {
   assert.equal(buildActivity(idle, { on: false }), null)
   assert.equal(buildActivity(idle, { pausedUntil: Date.now() + 60_000 }), null)
   assert.ok(buildActivity(idle, { pausedUntil: Date.now() - 1 }))
+})
+
+test('one AI: "N Claude chats running" with its logo; one chat counted once even with two open runs', () => {
+  const now = Date.parse('2026-12-15T10:00:00Z')
+  const run = (thread, project, h = 1) => ({ at: now - h * 3600_000, provider: 'claudeAgent', model: 'claude-opus-5-5', project, helper: false, thread })
+  const a = buildActivity({ running: [run('a', 'assistant'), run('b', 'assistant'), run('c', 'guarddeck'), run('d', 'assistant')], today: 9 }, {}, now)
+  assert.equal(a.details, '4 Claude chats running')
+  assert.equal(a.state, 'Projects: assistant, guarddeck')
+  assert.equal(a.assets.small_image, 'https://claude.ai/apple-touch-icon.png')
+  const one = buildActivity({ running: [run('a', 'assistant')], today: 1 }, {}, now)
+  assert.equal(one.details, '1 Claude chat running')
+  assert.equal(one.state, 'Project: assistant')
+  const { f } = fixture()
+  const d = new DatabaseSync(f)
+  d.exec(`insert into orchestration_v2_projection_runs values ('r8','t1','claudeAgent','running','${new Date(now - 600_000).toISOString()}','{}')`)
+  d.close()
+  assert.equal(readCounts(f, now).running.length, 4, 't1 has two running runs: still one chat')
 })
 
 test('prettyModel and settings clean-up', () => {

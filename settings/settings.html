@@ -135,7 +135,7 @@
     <section id="looks">
       <h2>Look</h2>
       <div class="looks">
-        <button class="look" data-look="ai">By AI<small>3 Claude · 2 Antigravity</small></button>
+        <button class="look" data-look="ai">By AI<small>6 chats · 3 Claude, 3 Antigravity</small></button>
         <button class="look" data-look="counts">Counts<small>5 chats running</small></button>
         <button class="look" data-look="projects">Projects<small>in my-app, website</small></button>
         <button class="look" data-look="custom">Your own<small>write both lines</small></button>
@@ -192,7 +192,7 @@
       </div>
       <div class="row">
         <div class="lbl"><b>Small picture</b><span>The corner badge.</span></div>
-        <div class="seg" data-k="smallPicture"><button data-v="ai">Busiest AI</button><button data-v="t3">T3 Code</button><button data-v="none">None</button></div>
+        <div class="seg" data-k="smallPicture"><button data-v="ai">AI logo (one AI only)</button><button data-v="t3">T3 Code</button><button data-v="none">None</button></div>
       </div>
     </section>
 
@@ -220,7 +220,7 @@
 
 <script>
 const LOGOS = { claudeAgent: 'claude', claude: 'claude', codex: 'openai', antigravity: 'antigravity', cursor: 'cursor' }
-const TOKENS = ['{ai}', '{running}', '{chats}', '{models}', '{providers}', '{top}', '{projects}', '{project}', '{today}']
+const TOKENS = ['{aichats}', '{where}', '{ai}', '{running}', '{chats}', '{models}', '{providers}', '{top}', '{projects}', '{project}', '{today}']
 let S = null, state = null, lastInput = null, saveTimer = null
 const $ = (s, el = document) => el.querySelector(s)
 const $$ = (s, el = document) => [...el.querySelectorAll(s)]
