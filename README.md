@@ -31,13 +31,25 @@ That starts it now and at every sign-in, and adds **T3 Discord settings** to the
 
 **Or ask your coding agent:** "set up github.com/robertiuoras/t3code-discord-presence for me". [AGENTS.md](AGENTS.md) tells it exactly what to do.
 
-### macOS / Linux
+## Install (macOS)
 
-The code supports Discord's unix socket and `pgrep`, but has only been tested on Windows. Run `node t3-discord-presence.mjs` from your own login item (launchd agent, systemd user unit). Reports welcome.
+Same needs: Node.js 22.5+ and the Discord desktop app.
+
+```bash
+git clone https://github.com/robertiuoras/t3code-discord-presence
+cd t3code-discord-presence
+./install-macos.sh
+```
+
+That starts it now and at every login, and adds **T3 Discord settings** to `~/Applications` (open it from Spotlight). Remove it with `./uninstall-macos.sh`.
+
+### Linux (untested)
+
+Run `node t3-discord-presence.mjs` from a systemd user unit. Reports welcome.
 
 ## Change what it shows
 
-**Settings window**: Start menu > *T3 Discord settings*, or `npm run settings`. It opens at `http://127.0.0.1:47331`, saves as you click, shows a live preview, and quits about a minute after you close the tab.
+**Settings window**: Start menu (macOS: Spotlight) > *T3 Discord settings*, or `npm run settings`. It opens at `http://127.0.0.1:47331`, saves as you click, shows a live preview, and quits about a minute after you close the tab.
 
 **By hand**: edit `~/.t3/discord-presence.json` (Windows: `%USERPROFILE%\.t3\discord-presence.json`). The running process picks up the save within a second; Discord shows it within about 15 s (its rate limit). Missing keys use the defaults; invalid values are ignored.
 

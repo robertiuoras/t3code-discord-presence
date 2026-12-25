@@ -312,16 +312,18 @@ export function buildActivity(counts, settings = DEFAULT_SETTINGS, now = Date.no
   return a
 }
 
-function t3Running() {
+/** Is the T3 Code app open? Unknown counts as open; the DB read still decides the numbers. */
+export function t3Running(platform = process.platform, exec = execFileSync) {
   try {
-    if (process.platform !== 'win32') {
-      execFileSync('pgrep', ['-f', 'T3 Code'], { stdio: 'ignore' }) // exits 1 (throws) when none
+    if (platform !== 'win32') {
+      const pattern = platform === 'darwin' ? 'T3 Code[^/]*[.]app/Contents/' : 'T3 Code'
+      exec('pgrep', ['-f', pattern], { stdio: 'ignore' })
       return true
     }
-    const out = execFileSync('tasklist', ['/FI', 'IMAGENAME eq T3 Code*', '/NH'], { encoding: 'utf8', windowsHide: true })
+    const out = exec('tasklist', ['/FI', 'IMAGENAME eq T3 Code*', '/NH'], { encoding: 'utf8', windowsHide: true })
     return /T3 Code/i.test(out)
-  } catch {
-    return true // unknown = assume open; the DB read still decides the numbers
+  } catch (e) {
+    return !(platform !== 'win32' && e.status === 1) // pgrep exits 1 when nothing matches
   }
 }
 

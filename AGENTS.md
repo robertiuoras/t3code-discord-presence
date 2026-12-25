@@ -12,9 +12,15 @@ Goal: the user's Discord profile shows their T3 Code activity from sign-in onwar
 4. Verify: from the folder, `node t3-discord-presence.mjs --once` prints Discord's answer when Discord is open; `--print` shows the card without sending. `~/.t3/discord-presence.status.json` shows `"connected": true` for the background copy.
 5. Tell the user: open **T3 Discord settings** from the Start menu to change the card, or edit `%USERPROFILE%\.t3\discord-presence.json` in any text editor.
 
-## macOS / Linux (untested)
+## macOS (tested)
 
-Same code; Discord's socket is found under `$XDG_RUNTIME_DIR` / `$TMPDIR`. Run `node t3-discord-presence.mjs` from a launchd agent or systemd user unit, and `node t3-discord-presence.mjs --settings` for the settings window. Tell the user it is untested there.
+1. Check Node is 22.5 or newer and the Discord desktop app is installed.
+2. Clone to a folder that will stay put (the login item points at it), then run `./install-macos.sh`. It registers the launchd agent `com.t3code.discord-presence`, starts it, and adds `~/Applications/T3 Discord settings.app`. Safe to re-run.
+3. Verify: `~/.t3/discord-presence.status.json` shows `"connected": true` and `"error": null`.
+
+## Linux (untested)
+
+Same code; Discord's socket is found under `$XDG_RUNTIME_DIR` / `$TMPDIR`. Run `node t3-discord-presence.mjs` from a systemd user unit. Tell the user it is untested there.
 
 ## Changing settings for the user
 
@@ -32,4 +38,4 @@ Edit `~/.t3/discord-presence.json`; the running copy reloads it within a second.
 - The card must never show chat titles or message text; keep it to counts, AI/model names and folder names.
 - One copy runs at a time (PID lock in the temp folder). Do not start extra copies.
 - Tests: `npm test` (no network, no Discord needed).
-- Uninstall: `uninstall-windows.ps1` (keeps the settings file).
+- Uninstall: `uninstall-windows.ps1` or `uninstall-macos.sh` (keeps the settings file).

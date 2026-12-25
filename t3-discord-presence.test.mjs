@@ -171,3 +171,13 @@ test('discord socket path per platform', async () => {
   assert.equal(ipcPath(1, 'darwin', { TMPDIR: '/var/folders/x/T/' }), path.join('/var/folders/x/T/', 'discord-ipc-1'))
   assert.equal(ipcPath(0, 'linux', { XDG_RUNTIME_DIR: '/run/user/1000' }), path.join('/run/user/1000', 'discord-ipc-0'))
 })
+
+test('T3 Code closed on macOS/Linux reads as closed (pgrep exit 1), an unknown failure as open', async () => {
+  const { t3Running } = await import('./t3-discord-presence.mjs')
+  const fail = (status) => () => { throw Object.assign(new Error('x'), { status }) }
+  assert.equal(t3Running('darwin', fail(1)), false)
+  assert.equal(t3Running('linux', fail(1)), false)
+  assert.equal(t3Running('darwin', fail(null)), true)
+  assert.equal(t3Running('darwin', () => ''), true)
+  assert.equal(t3Running('win32', () => 'INFO: No tasks are running'), false)
+})
