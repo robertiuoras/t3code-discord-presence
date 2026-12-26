@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { readCounts, buildActivity, prettyModel, normalizeSettings, settingsServer, settingsWindow, readStatus } from './t3-discord-presence.mjs'
+import { readCounts, buildActivity, prettyModel, normalizeSettings, settingsServer, settingsWindow, readStatus, isSidecar, appendLog } from './t3-discord-presence.mjs'
 
 const model = (m) => `'${JSON.stringify({ modelSelection: { model: m } })}'`
 
@@ -180,4 +180,31 @@ test('T3 Code closed on macOS/Linux reads as closed (pgrep exit 1), an unknown f
   assert.equal(t3Running('darwin', fail(null)), true)
   assert.equal(t3Running('darwin', () => ''), true)
   assert.equal(t3Running('win32', () => 'INFO: No tasks are running'), false)
+})
+
+test('a lock left by a killed copy does not stop the next start when its pid now belongs to another program', () => {
+  const alive = () => true
+  const win = (cmd) => isSidecar(4242, { platform: 'win32', kill: alive, exec: () => `${cmd}\r\n` })
+  assert.equal(win('"C:\\Program Files\\Discord\\Discord.exe"'), false)
+  assert.equal(win('"node.exe" "C:\\x\\t3-discord-presence.mjs"'), true)
+  assert.equal(isSidecar(4242, { kill: () => { throw Object.assign(new Error('gone'), { code: 'ESRCH' }) } }), false)
+})
+
+test('the log keeps history, and stays small', () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 't3p-')), 'x.log')
+  appendLog(f, 'started pid 1'); appendLog(f, 'accepted {}')
+  assert.match(fs.readFileSync(f, 'utf8'), /started pid 1\n.*accepted \{\}\n$/)
+  for (let i = 0; i < 200; i++) appendLog(f, `line ${i}`, 2000)
+  const t = fs.readFileSync(f, 'utf8')
+  assert.ok(t.length <= 2000); assert.match(t, /line 199\n$/)
+})
+
+test('Windows: the keeper starts the sidecar, and is stopped before it on reinstall and uninstall', () => {
+  const read = (n) => fs.readFileSync(new URL(n, import.meta.url), 'utf8')
+  assert.match(read('./keep-running.vbs'), /sh\.Run\(Trim\(cmd\), 0, True\)/)
+  for (const f of ['./install-windows.ps1', './uninstall-windows.ps1']) {
+    const t = read(f)
+    assert.ok(t.indexOf("Name='wscript.exe'") > 0 && t.indexOf("Name='wscript.exe'") < t.indexOf("Name='node.exe'"), f)
+  }
+  assert.match(read('./install-windows.ps1'), /Argument "\/\/B `"\$keep`"/)
 })

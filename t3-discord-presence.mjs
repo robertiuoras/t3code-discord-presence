@@ -453,13 +453,46 @@ export function settingsServer({ getState, save, pageDir = PAGE_DIR, onHit = () 
   })
 }
 
-function run() {
-  // single instance: a second copy would be a second client fighting over the same card
+/**
+ * Is pid a live copy of this script? The number alone is not enough: after a hard kill the lock
+ * file stays, and the system can give that number to another program.
+ */
+export function isSidecar(pid, { platform = process.platform, exec = execFileSync, kill = process.kill.bind(process) } = {}) {
+  if (!pid) return false
+  try { kill(pid, 0) } catch (e) { if (e.code !== 'EPERM') return false }
   try {
-    const old = Number(fs.readFileSync(LOCK, 'utf8'))
-    if (old && old !== process.pid) { process.kill(old, 0); console.log(`already running as pid ${old}`); return }
+    const cmd = platform === 'win32'
+      ? exec('powershell', ['-NoProfile', '-NonInteractive', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${Number(pid)}").CommandLine`], { encoding: 'utf8', windowsHide: true, timeout: 20_000 })
+      : exec('ps', ['-ww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf8' })
+    return cmd.includes('t3-discord-presence.mjs')
+  } catch (e) {
+    return e.status !== 1 // ps exits 1 for "no such process"; any other failure: assume it is ours
+  }
+}
+
+/** Adds one line to the log and keeps the newest half once it passes max bytes. */
+export function appendLog(file, line, max = 64_000) {
+  try {
+    fs.appendFileSync(file, `${new Date().toISOString()} ${line}\n`)
+    if (fs.statSync(file).size > max) {
+      const text = fs.readFileSync(file, 'utf8').slice(-max / 2)
+      fs.writeFileSync(file, text.slice(text.indexOf('\n') + 1))
+    }
   } catch {}
+}
+
+function run() {
+  const LOG = path.join(os.tmpdir(), 't3-discord-presence.log')
+  // single instance: a second copy would be a second client fighting over the same card
+  let old = 0
+  try { old = Number(fs.readFileSync(LOCK, 'utf8')) } catch {}
+  if (old && old !== process.pid) {
+    if (isSidecar(old)) { console.log(`already running as pid ${old}`); return }
+    appendLog(LOG, `the last copy (pid ${old}) was killed without a clean stop`)
+  }
   fs.writeFileSync(LOCK, String(process.pid))
+  appendLog(LOG, `started pid ${process.pid}`)
+  process.on('uncaughtException', (e) => { appendLog(LOG, `CRASHED ${e.stack}`); console.error(e); process.exit(1) })
   process.on('exit', () => { try { if (fs.readFileSync(LOCK, 'utf8') === String(process.pid)) fs.unlinkSync(LOCK) } catch {} })
 
   let settings = loadSettings()
@@ -468,7 +501,6 @@ function run() {
   let lastSent = 0
   let timer = null
   let discord = { at: null, error: null }
-  const LOG = path.join(os.tmpdir(), 't3-discord-presence.log')
   const push = () => {
     timer = null
     const act = current(settings)
@@ -484,7 +516,7 @@ function run() {
   p.onAnswer = (a) => {
     const err = a.evt === 'ERROR' ? a.data?.message ?? JSON.stringify(a.data) : null
     discord = { at: Date.now(), error: err }
-    fs.writeFileSync(LOG, `${new Date().toISOString()} ${err ? 'ERROR ' + err : 'accepted ' + lastJson}\n`)
+    appendLog(LOG, err ? `ERROR ${err}` : `accepted ${lastJson}`)
   }
   p.onReady = () => { lastJson = ''; schedule() }
   p.connect()

@@ -27,7 +27,7 @@ cd t3code-discord-presence
 powershell -NoProfile -ExecutionPolicy Bypass -File install-windows.ps1
 ```
 
-That starts it now and at every sign-in, and adds **T3 Discord settings** to the Start menu. Remove it with `uninstall-windows.ps1` (your settings file is kept).
+That starts it now, at every sign-in and on unlock, starts it again if something kills it, and adds **T3 Discord settings** to the Start menu. Remove it with `uninstall-windows.ps1` (your settings file is kept).
 
 **Or ask your coding agent:** "set up github.com/robertiuoras/t3code-discord-presence for me". [AGENTS.md](AGENTS.md) tells it exactly what to do.
 
