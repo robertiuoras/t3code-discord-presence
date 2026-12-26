@@ -114,11 +114,11 @@ Chats on your other computers can count on the same card. Each needs this repo c
 ```json
 "computers": [
   { "name": "Desktop", "host": "me@desktop", "command": "node C:\\t3code-discord-presence\\t3-discord-presence.mjs --feed" },
-  { "name": "Mac mini", "host": "me@mini.local", "port": 22, "command": "/opt/homebrew/bin/node t3code-discord-presence/t3-discord-presence.mjs --feed" }
+  { "name": "Mac mini", "host": "me@mini.local", "port": 2222, "command": "/opt/homebrew/bin/node t3code-discord-presence/t3-discord-presence.mjs --feed" }
 ]
 ```
 
-`command` is what runs on that computer (full path to `node` if ssh does not find it). A computer that is asleep or offline stops counting after a minute and comes back by itself. The settings window lists them with a switch each.
+`port` is only needed when it is not the one ssh uses by itself. `command` is what runs on that computer (full path to `node` if ssh does not find it). A computer that is asleep or offline stops counting after a minute and comes back by itself. The settings window lists them with a switch each; the log says why a connection failed.
 
 A line whose `{projects}` or `{where}` would come out empty is dropped.
 

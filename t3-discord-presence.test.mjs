@@ -223,6 +223,12 @@ test('several computers: chats add up, a chat both know counts once, a computer 
   assert.equal(cardFor({ ...mac, t3Open: false }, [{ ...pc, t3Open: false }], {}), null)
 })
 
+test('a second login of an AI ("claudeMacmini") counts as that AI', () => {
+  const a = cardFor({ t3Open: true, running: [chat('a', 'app'), chat('b', 'app', 'claudeMacmini')], today: 2 }, [], {})
+  assert.equal(a.details, '2 Claude chats running')
+  assert.equal(a.assets.small_image, 'https://claude.ai/apple-touch-icon.png')
+})
+
 test('a feed line is checked, and a host that ssh would read as an option is dropped', () => {
   assert.equal(parseFeed('Welcome to Ubuntu'), null)
   assert.equal(parseFeed('{"running":5,"t3Open":true}'), null)
@@ -234,6 +240,9 @@ test('a feed line is checked, and a host that ssh would read as an option is dro
   const s = normalizeSettings({ computers: [{ host: '-oProxyCommand=evil' }, { host: 'a b' }, { name: 'PC', host: 'me@pc', port: 2222, command: 'x --feed' }] })
   assert.deepEqual(s.computers, [{ name: 'PC', host: 'me@pc', port: 2222, command: 'x --feed', on: true }])
   assert.deepEqual(sshArgs(s.computers[0]).slice(-2), ['me@pc', 'x --feed'])
+  assert.ok(sshArgs(s.computers[0]).includes('2222'))
+  // measured 27 Dec 2026: a forced "-p 22" overrode the port in ~/.ssh/config and reached another ssh server
+  assert.ok(!sshArgs(normalizeSettings({ computers: [{ host: 'me@pc' }] }).computers[0]).includes('-p'))
 })
 
 test('a link hands over counts, keeps them through a short drop, clears them after it, and dials again', async () => {
@@ -245,17 +254,19 @@ test('a link hands over counts, keeps them through a short drop, clears them aft
   const start = (_cmd, _args, opts) => {
     dials++
     // the first call answers in two pieces and hangs up; the second never answers
-    const code = dials === 1 ? `process.stdout.write(${JSON.stringify(line.slice(0, 20))});setTimeout(()=>{console.log(${JSON.stringify(line.slice(20))})},50)` : 'setInterval(()=>{},1000)'
+    const code = dials === 1 ? `process.stdout.write(${JSON.stringify(line.slice(0, 20))});setTimeout(()=>{console.log(${JSON.stringify(line.slice(20))})},50);console.error('Permission denied')` : 'setInterval(()=>{},1000)'
     return spawn(process.execPath, ['-e', code], opts)
   }
   let changes = 0
-  const l = new Link({ name: 'PC', host: 'x', port: 22, command: 'y' }, () => changes++, { start, graceMs: 400, retryMs: 50 })
+  const lost = []
+  const l = new Link({ name: 'PC', host: 'x', port: 22, command: 'y' }, () => changes++, { start, graceMs: 400, retryMs: 50, onLost: (why) => lost.push(why) })
   try {
     await until(() => l.data?.running.length === 1)
     await until(() => dials === 2)
     assert.ok(l.data, 'a short drop keeps the count')
     await until(() => l.data === null)
     assert.equal(changes, 2)
+    assert.deepEqual(lost, ['Permission denied'])
   } finally { l.close() }
 })
 

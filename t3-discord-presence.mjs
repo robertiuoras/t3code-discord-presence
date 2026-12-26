@@ -64,6 +64,12 @@ export const PROVIDERS = {
 }
 const T3_ICON = 'icon' // asset uploaded to the T3 Code Discord app
 
+/** T3 names a second login of an AI after it ("claudeWork"): same AI, so same count and logo. */
+export function aiOf(id) {
+  if (/^claude/i.test(id)) return 'claudeAgent'
+  return Object.keys(PROVIDERS).find((k) => String(id).toLowerCase().startsWith(k)) ?? id
+}
+
 export function providerLabel(id) {
   return PROVIDERS[id]?.label ?? String(id || 'AI').replace(/Agent$/, '').replace(/^./, (c) => c.toUpperCase())
 }
@@ -134,7 +140,7 @@ export function normalizeSettings(raw) {
     .map((c) => ({
       name: str(c.name, 40)?.trim() || c.host,
       host: c.host,
-      port: Number.isInteger(c.port) && c.port > 0 && c.port < 65536 ? c.port : 22,
+      port: Number.isInteger(c.port) && c.port > 0 && c.port < 65536 ? c.port : 0, // 0 = ssh decides (its own config, else 22)
       command: str(c.command, 512)?.trim() || FEED_COMMAND,
       on: c.on !== false
     }))
@@ -256,7 +262,7 @@ export function parseFeed(line) {
 
 /** The running chats the settings count, tallied by AI and by model, busiest first. */
 export function tally(counts, s) {
-  const chats = (counts.running ?? []).filter((r) => s.helpers || !r.helper)
+  const chats = (counts.running ?? []).filter((r) => s.helpers || !r.helper).map((r) => ({ ...r, provider: aiOf(r.provider) }))
   const byKey = (key) => {
     const m = new Map()
     for (const r of chats) {
@@ -491,7 +497,7 @@ function feed() {
 }
 
 export function sshArgs(c) {
-  return ['-T', '-p', String(c.port), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=30', '-o', 'ServerAliveCountMax=3', c.host, c.command]
+  return ['-T', ...(c.port ? ['-p', String(c.port)] : []), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=30', '-o', 'ServerAliveCountMax=3', c.host, c.command]
 }
 
 /** One open ssh connection to another computer's --feed; it dials again by itself after a drop. */
@@ -501,18 +507,21 @@ export class Link {
   timers = {}
   fails = 0
   closed = false
-  constructor(computer, onChange, { start = spawn, graceMs = LINK_GRACE_MS, retryMs = 15_000, silentMs = LINK_SILENT_MS } = {}) {
-    Object.assign(this, { computer, onChange, start, graceMs, retryMs, silentMs })
+  said = ''
+  constructor(computer, onChange, { start = spawn, graceMs = LINK_GRACE_MS, retryMs = 15_000, silentMs = LINK_SILENT_MS, onLost = () => {} } = {}) {
+    Object.assign(this, { computer, onChange, start, graceMs, retryMs, silentMs, onLost })
     this.dial()
   }
   after(name, ms, fn) { clearTimeout(this.timers[name]); this.timers[name] = setTimeout(fn, ms) }
   dial() {
-    const child = this.start('ssh', sshArgs(this.computer), { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+    const child = this.start('ssh', sshArgs(this.computer), { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
     this.child = child
     let held = ''
     let ended = false
     const end = () => { if (!ended) { ended = true; this.lost() } }
-    child.on('error', end)
+    child.on('error', (e) => { this.said = e.message; end() })
+    child.stderr.setEncoding('utf8')
+    child.stderr.on('data', (t) => { this.said = t.trim().split('\n').pop().slice(0, 200) || this.said })
     child.on('close', end)
     child.stdin.on('error', () => {})
     child.stdout.setEncoding('utf8')
@@ -535,6 +544,7 @@ export class Link {
   lost() {
     if (this.closed) return
     clearTimeout(this.timers.silent)
+    this.onLost(this.said)
     if (this.data && !this.timers.grace) this.after('grace', this.graceMs, () => { this.timers.grace = null; this.data = null; this.onChange() })
     this.after('retry', Math.min(BACKSTOP_MS, this.retryMs * 2 ** this.fails++), () => this.dial())
   }
@@ -655,7 +665,7 @@ function run() {
   const relink = () => {
     const want = new Map((settings.on ? settings.computers : []).filter((c) => c.on).map((c) => [JSON.stringify(c), c]))
     for (const [k, l] of links) if (!want.has(k)) { l.close(); links.delete(k) }
-    for (const [k, c] of want) if (!links.has(k)) links.set(k, new Link(c, () => { writeStatus(); schedule() }))
+    for (const [k, c] of want) if (!links.has(k)) links.set(k, new Link(c, () => { writeStatus(); schedule() }, { onLost: (why) => appendLog(LOG, `${c.name}: link lost${why ? `, ${why}` : ''}`) }))
   }
   const push = () => {
     timer = null
