@@ -141,9 +141,11 @@ export function normalizeSettings(raw) {
       name: str(c.name, 40)?.trim() || c.host,
       host: c.host,
       port: Number.isInteger(c.port) && c.port > 0 && c.port < 65536 ? c.port : 0, // 0 = ssh decides (its own config, else 22)
-      command: str(c.command, 512)?.trim() || FEED_COMMAND,
+      command: str(c.command, 512)?.replaceAll('\0', '').trim() || FEED_COMMAND, // a NUL makes spawn throw
       on: c.on !== false
     }))
+    // the switches and counts go by name
+    .map((c, i, all) => (all.findIndex((x) => x.name === c.name) < i ? { ...c, name: `${c.name} (${i + 1})` } : c))
   return {
     on: bool('on'),
     look: pick('look', LOOKS),
@@ -808,5 +810,7 @@ if (isMain) {
   } else if (arg === '--settings') settingsWindow()
   else if (arg === '--feed') feed()
   else if (arg === '--once') once().catch((e) => { console.error(e.message); process.exit(1) })
+  // a flag this version does not know must not start a second helper (a newer copy may call over ssh)
+  else if (arg) { console.error(`unknown option ${arg}`); process.exit(2) }
   else run()
 }

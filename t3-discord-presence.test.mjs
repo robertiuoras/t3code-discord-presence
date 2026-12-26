@@ -245,6 +245,15 @@ test('a feed line is checked, and a host that ssh would read as an option is dro
   assert.ok(!sshArgs(normalizeSettings({ computers: [{ host: 'me@pc' }] }).computers[0]).includes('-p'))
 })
 
+test('bad hand edits: a NUL never reaches spawn, two computers never share a name, an unknown flag starts nothing', async () => {
+  const s = normalizeSettings({ computers: [{ name: 'PC', host: 'me@a', command: 'x\0y' }, { name: 'PC', host: 'me@b' }] })
+  assert.equal(s.computers[0].command, 'xy')
+  assert.deepEqual(s.computers.map((c) => c.name), ['PC', 'PC (2)'])
+  const { spawnSync } = await import('node:child_process')
+  const { fileURLToPath } = await import('node:url')
+  assert.equal(spawnSync(process.execPath, [fileURLToPath(new URL('./t3-discord-presence.mjs', import.meta.url)), '--nope']).status, 2)
+})
+
 test('a link hands over counts, keeps them through a short drop, clears them after it, and dials again', async () => {
   const { spawn } = await import('node:child_process')
   const line = JSON.stringify({ t3Open: true, today: 1, running: [chat('a', 'app')] })
