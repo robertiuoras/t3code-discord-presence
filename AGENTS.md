@@ -31,6 +31,7 @@ Edit `~/.t3/discord-presence.json`; the running copy reloads it within a second.
 - "no folders at all": `"projects": false`
 - "hide when idle": `"whenIdle": "hide"`
 - "pause for an hour": `"pausedUntil"` = now in ms + 3600000
+- "count my other computer too": add it to `"computers"` (README, "Count several computers"); first check `ssh <host> <command>` prints a JSON line
 - "turn it off": `"on": false`
 
 ## Rules

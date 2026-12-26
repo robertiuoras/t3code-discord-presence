@@ -153,6 +153,12 @@
     </section>
 
     <section>
+      <h2>Computers it counts</h2>
+      <div id="computers"></div>
+      <p class="hint hidden" id="noComputers">Only this computer so far. The README on GitHub shows how to add another one ("Count several computers").</p>
+    </section>
+
+    <section>
       <h2>What it says</h2>
       <div class="row">
         <div class="lbl"><b>Name the model</b><span>"2 Opus 5.5 · 1 Sonnet 5.5" instead of "3 Claude".</span></div>
@@ -221,6 +227,7 @@
 <script>
 const LOGOS = { claudeAgent: 'claude', claude: 'claude', codex: 'openai', antigravity: 'antigravity', cursor: 'cursor' }
 const TOKENS = ['{aichats}', '{where}', '{ai}', '{running}', '{chats}', '{models}', '{providers}', '{top}', '{projects}', '{project}', '{today}']
+const MAC = /Mac/.test(navigator.platform)
 let S = null, state = null, lastInput = null, saveTimer = null
 const $ = (s, el = document) => el.querySelector(s)
 const $$ = (s, el = document) => [...el.querySelectorAll(s)]
@@ -258,7 +265,7 @@ function renderPreview(a) {
 
 function renderStatus() {
   const pills = []
-  if (!state.helper) pills.push('<span class="pill bad" title="It starts with Windows">Presence helper off</span>')
+  if (!state.helper) pills.push('<span class="pill bad" title="It starts when you sign in">Presence helper off</span>')
   else pills.push(state.discord.connected ? '<span class="pill ok">Discord linked</span>' : '<span class="pill bad">Discord not open</span>')
   pills.push(state.t3Open ? '<span class="pill ok">T3 Code open</span>' : '<span class="pill">T3 Code closed</span>')
   if (state.discord.error) pills.push(`<span class="pill bad" title="${esc(state.discord.error)}">Discord refused</span>`)
@@ -267,8 +274,19 @@ function renderStatus() {
   $('#note').textContent = state.running?.length ? 'Running now, as counted for the card.' : 'Nothing running right now; the preview shows the idle card.'
 }
 
+function renderComputers() {
+  const chats = (c) => (c.t3Open ? `${c.running} ${c.running === 1 ? 'chat' : 'chats'} running` : 'T3 Code closed')
+  $('#computers').innerHTML = state.computers.map((c) => {
+    const s = c.here ? null : S.computers.find((x) => x.name === c.name)
+    const text = c.here ? chats(c) : !s?.on ? 'Not counted' : c.connected ? chats(c) : 'Not reachable now (asleep or offline)'
+    return `<div class="row"><div class="lbl"><b>${c.here ? (MAC ? 'This Mac' : 'This computer') : esc(c.name)}</b><span>${text}</span></div>${s ? `<button class="sw" role="switch" data-pc="${esc(c.name)}" aria-checked="${s.on}" aria-label="Count chats on ${esc(c.name)}"></button>` : ''}</div>`
+  }).join('')
+  $('#noComputers').classList.toggle('hidden', state.computers.length > 1)
+}
+
 function renderForm() {
-  $$('.sw').forEach((b) => b.setAttribute('aria-checked', String(!!S[b.dataset.k])))
+  renderComputers()
+  $$('.sw[data-k]').forEach((b) => b.setAttribute('aria-checked', String(!!S[b.dataset.k])))
   $$('.look').forEach((b) => b.setAttribute('aria-pressed', String(S.look === b.dataset.look)))
   $$('.seg[data-k]').forEach((g) => $$('button', g).forEach((b) => b.setAttribute('aria-pressed', String(String(S[g.dataset.k]) === b.dataset.v))))
   $('#custom').classList.toggle('hidden', S.look !== 'custom')
@@ -318,6 +336,7 @@ function wire() {
   document.addEventListener('click', (e) => {
     const sw = e.target.closest('.sw')
     if (sw && sw.dataset.k) { S[sw.dataset.k] = !S[sw.dataset.k]; renderForm(); return save(true) }
+    if (sw && sw.dataset.pc) { const c = S.computers.find((x) => x.name === sw.dataset.pc); c.on = !c.on; renderForm(); return save(true) }
     if (sw && sw.closest('#buttons')) {
       sw.setAttribute('aria-checked', String(sw.getAttribute('aria-checked') !== 'true'))
       S.buttons = readButtons(); return save(true)
@@ -364,7 +383,7 @@ async function load(first) {
     renderStatus(); renderForm(); renderPreview(state.preview)
   } catch {
     $('#status').innerHTML = '<span class="pill bad">Settings closed</span>'
-    $('#preview').innerHTML = '<div class="empty">This window closed itself to save power. Open T3 Discord settings from the Start menu again.</div>'
+    $('#preview').innerHTML = `<div class="empty">This window closed itself to save power. Open T3 Discord settings again${MAC ? ' (Spotlight finds it)' : ' from the Start menu'}.</div>`
   }
 }
 

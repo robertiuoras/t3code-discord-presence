@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { readCounts, buildActivity, prettyModel, normalizeSettings, settingsServer, settingsWindow, readStatus, isSidecar, appendLog } from './t3-discord-presence.mjs'
+import { readCounts, buildActivity, prettyModel, normalizeSettings, settingsServer, settingsWindow, readStatus, isSidecar, appendLog, mergeCounts, parseFeed, cardFor, sshArgs, Link } from './t3-discord-presence.mjs'
 
 const model = (m) => `'${JSON.stringify({ modelSelection: { model: m } })}'`
 
@@ -207,4 +207,72 @@ test('Windows: the keeper starts the sidecar, and is stopped before it on reinst
     assert.ok(t.indexOf("Name='wscript.exe'") > 0 && t.indexOf("Name='wscript.exe'") < t.indexOf("Name='node.exe'"), f)
   }
   assert.match(read('./install-windows.ps1'), /Argument "\/\/B `"\$keep`"/)
+})
+
+const chat = (thread, project, provider = 'claudeAgent') => ({ thread, at: 1000, provider, model: '', project, helper: false })
+
+test('several computers: chats add up, a chat both know counts once, a computer with T3 closed adds nothing', () => {
+  const mac = { t3Open: true, running: [chat('a', 'app'), chat('b', 'app')], today: 3 }
+  const pc = { t3Open: true, running: [chat('b', 'app'), chat('c', 'site')], today: 2 }
+  assert.deepEqual(mergeCounts([mac, pc]).running.map((r) => r.thread), ['a', 'b', 'c'])
+  assert.equal(mergeCounts([mac, pc]).today, 5)
+  const a = cardFor(mac, [pc], {})
+  assert.equal(a.details, '3 Claude chats running')
+  assert.equal(a.state, 'Projects: app, site')
+  assert.equal(cardFor({ ...mac, t3Open: false }, [pc], {}).details, '2 Claude chats running', 'T3 closed here, open there')
+  assert.equal(cardFor({ ...mac, t3Open: false }, [{ ...pc, t3Open: false }], {}), null)
+})
+
+test('a feed line is checked, and a host that ssh would read as an option is dropped', () => {
+  assert.equal(parseFeed('Welcome to Ubuntu'), null)
+  assert.equal(parseFeed('{"running":5,"t3Open":true}'), null)
+  const f = parseFeed(JSON.stringify({ t3Open: true, today: 'x', running: [{ ...chat('a', 'p'.repeat(500)), title: 'secret' }, null, { at: 'no' }] }))
+  assert.equal(f.today, 0)
+  assert.equal(f.running.length, 1)
+  assert.equal(f.running[0].project.length, 80)
+  assert.equal(f.running[0].title, undefined)
+  const s = normalizeSettings({ computers: [{ host: '-oProxyCommand=evil' }, { host: 'a b' }, { name: 'PC', host: 'me@pc', port: 2222, command: 'x --feed' }] })
+  assert.deepEqual(s.computers, [{ name: 'PC', host: 'me@pc', port: 2222, command: 'x --feed', on: true }])
+  assert.deepEqual(sshArgs(s.computers[0]).slice(-2), ['me@pc', 'x --feed'])
+})
+
+test('a link hands over counts, keeps them through a short drop, clears them after it, and dials again', async () => {
+  const { spawn } = await import('node:child_process')
+  const line = JSON.stringify({ t3Open: true, today: 1, running: [chat('a', 'app')] })
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  const until = async (f) => { for (let i = 0; i < 200 && !f(); i++) await wait(25); assert.ok(f(), String(f)) }
+  let dials = 0
+  const start = (_cmd, _args, opts) => {
+    dials++
+    // the first call answers in two pieces and hangs up; the second never answers
+    const code = dials === 1 ? `process.stdout.write(${JSON.stringify(line.slice(0, 20))});setTimeout(()=>{console.log(${JSON.stringify(line.slice(20))})},50)` : 'setInterval(()=>{},1000)'
+    return spawn(process.execPath, ['-e', code], opts)
+  }
+  let changes = 0
+  const l = new Link({ name: 'PC', host: 'x', port: 22, command: 'y' }, () => changes++, { start, graceMs: 400, retryMs: 50 })
+  try {
+    await until(() => l.data?.running.length === 1)
+    await until(() => dials === 2)
+    assert.ok(l.data, 'a short drop keeps the count')
+    await until(() => l.data === null)
+    assert.equal(changes, 2)
+  } finally { l.close() }
+})
+
+test('the settings page switches a computer on or off but cannot change what runs over ssh', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't3c-'))
+  const file = path.join(dir, 's.json')
+  const statusFile = path.join(dir, 'status.json')
+  const pc = { name: 'PC', host: 'me@pc', port: 22, command: 'node x --feed', on: true }
+  fs.writeFileSync(file, JSON.stringify({ computers: [pc] }))
+  fs.writeFileSync(statusFile, JSON.stringify({ pid: process.pid, connected: true, computers: [{ name: 'PC', connected: true, t3Open: true, running: [chat('zz', 'app')], today: 1 }] }))
+  const srv = settingsWindow({ port: 0, open: false, file, statusFile })
+  await new Promise((r) => srv.once('listening', r))
+  const base = `http://127.0.0.1:${srv.address().port}`
+  try {
+    const st = await (await fetch(`${base}/api/state`)).json()
+    assert.deepEqual(st.computers[1], { name: 'PC', on: true, connected: true, t3Open: true, running: 1 })
+    await fetch(`${base}/api/settings`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ computers: [{ ...pc, on: false, host: 'evil', command: 'evil' }, { name: 'new', host: 'evil' }] }) })
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).computers, [{ ...pc, on: false }])
+  } finally { srv.closeAllConnections(); srv.close() }
 })

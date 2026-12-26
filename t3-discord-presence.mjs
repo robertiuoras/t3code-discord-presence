@@ -18,6 +18,8 @@
 //   node t3-discord-presence.mjs            run (the installer starts this at sign-in)
 //   node t3-discord-presence.mjs --settings open the settings window
 //   node t3-discord-presence.mjs --print    print the card it would show, then exit
+//   node t3-discord-presence.mjs --feed     print this computer's counts, one JSON line per change
+//                                           (another computer's copy runs this over ssh, see "computers")
 //   node t3-discord-presence.mjs --once     connect, set the card, print Discord's answer, exit
 // App id: env T3_PRESENCE_APP_ID, else the public "T3 Code" Discord app (asset "icon" = T3 logo).
 import net from 'node:net'
@@ -25,7 +27,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
-import { execFile, execFileSync } from 'node:child_process'
+import { execFile, execFileSync, spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 process.removeAllListeners('warning') // node:sqlite ExperimentalWarning
@@ -45,6 +47,9 @@ const STALE_RUN_MS = 12 * 3600_000 // a "running" row older than this is a run T
 const THROTTLE_MS = 15_000 // Discord drops updates past ~5 per 20 s
 const BACKSTOP_MS = 5 * 60_000
 const RETRY_MS = 60_000
+const FEED_THROTTLE_MS = 10_000
+const LINK_GRACE_MS = 60_000 // a short network drop keeps the last count this long
+const LINK_SILENT_MS = 2 * BACKSTOP_MS + 60_000 // a feed speaks at least every BACKSTOP_MS
 const TEXT_MAX = 128 // Discord refuses details/state longer than this
 
 // Each AI T3 can drive: the name on the card and its real logo, served by Discord's image
@@ -102,9 +107,12 @@ export const DEFAULT_SETTINGS = Object.freeze({
   /** the lines for look = custom */
   lines: { busy1: '{ai}', busy2: 'in {projects}', idle1: 'Idle in T3 Code', idle2: '{today} {chats} today' },
   /** up to two buttons; Discord shows them to everyone but you */
-  buttons: []
+  buttons: [],
+  /** other computers whose chats count too: { name, host: 'me@other', port, command, on } */
+  computers: []
 })
 
+const FEED_COMMAND = 'node t3code-discord-presence/t3-discord-presence.mjs --feed'
 const LOOKS = ['ai', 'counts', 'projects', 'custom']
 const str = (v, max = TEXT_MAX) => (typeof v === 'string' ? v.slice(0, max) : undefined)
 
@@ -119,6 +127,17 @@ export function normalizeSettings(raw) {
   const buttons = (Array.isArray(r.buttons) ? r.buttons : [])
     .slice(0, 2)
     .map((b) => ({ label: str(b?.label, 32) ?? '', url: str(b?.url, 512) ?? '', on: b?.on !== false }))
+  // host goes to ssh as an argument: only a plain user@host, never something ssh reads as an option
+  const computers = (Array.isArray(r.computers) ? r.computers : [])
+    .filter((c) => /^[\w][\w.@:-]*$/.test(c?.host ?? ''))
+    .slice(0, 8)
+    .map((c) => ({
+      name: str(c.name, 40)?.trim() || c.host,
+      host: c.host,
+      port: Number.isInteger(c.port) && c.port > 0 && c.port < 65536 ? c.port : 22,
+      command: str(c.command, 512)?.trim() || FEED_COMMAND,
+      on: c.on !== false
+    }))
   return {
     on: bool('on'),
     look: pick('look', LOOKS),
@@ -136,7 +155,8 @@ export function normalizeSettings(raw) {
     whenIdle: pick('whenIdle', ['card', 'hide']),
     pausedUntil: Number.isFinite(r.pausedUntil) && r.pausedUntil > 0 ? r.pausedUntil : 0,
     lines,
-    buttons
+    buttons,
+    computers
   }
 }
 
@@ -182,6 +202,7 @@ export function readCounts(dbPath = DB, now = Date.now()) {
       let model = ''
       try { model = JSON.parse(r.payload || '{}')?.modelSelection?.model ?? '' } catch {}
       return {
+        thread: String(r.thread), // only to count a chat once; never shown
         at: Date.parse(r.at),
         provider: r.provider || 'unknown',
         model,
@@ -193,6 +214,43 @@ export function readCounts(dbPath = DB, now = Date.now()) {
     return { running, today }
   } finally {
     db.close()
+  }
+}
+
+const NOTHING = Object.freeze({ running: [], today: 0 })
+
+/** Counts of several computers as one; a chat two of them know is counted once. */
+export function mergeCounts(list) {
+  const seen = new Set()
+  const running = []
+  let today = 0
+  for (const c of list) {
+    today += c.today
+    for (const r of c.running) {
+      if (r.thread && seen.has(r.thread)) continue
+      if (r.thread) seen.add(r.thread)
+      running.push(r)
+    }
+  }
+  return { running, today }
+}
+
+/** One line from another computer's --feed, made safe; null when it is not a feed line. */
+export function parseFeed(line) {
+  let m
+  try { m = JSON.parse(line) } catch { return null }
+  if (!m || !Array.isArray(m.running) || typeof m.t3Open !== 'boolean') return null
+  return {
+    t3Open: m.t3Open,
+    today: Number.isInteger(m.today) && m.today > 0 ? m.today : 0,
+    running: m.running.slice(0, 200).filter((r) => Number.isFinite(r?.at)).map((r) => ({
+      thread: str(r.thread, 200) ?? '',
+      at: r.at,
+      provider: str(r.provider, 60) || 'unknown',
+      model: str(r.model, 80) ?? '',
+      project: str(r.project, 80) ?? '',
+      helper: r.helper === true
+    }))
   }
 }
 
@@ -392,9 +450,99 @@ class Presence {
   }
 }
 
-function current(settings = loadSettings()) {
-  if (!t3Running()) return null
-  try { return buildActivity(readCounts(), settings) } catch (e) { console.error('read failed:', e.message); return undefined }
+/** This computer: its counts, or none while T3 is closed (its last rows can still say "running"). */
+function here() {
+  return t3Running() ? { t3Open: true, ...readCounts() } : { t3Open: false, ...NOTHING }
+}
+
+/** The card for this computer plus the linked ones; null when T3 is closed on all of them. */
+export function cardFor(local, remotes, settings, now = Date.now()) {
+  const open = [local, ...remotes].filter((c) => c.t3Open)
+  return open.length ? buildActivity(mergeCounts(open), settings, now) : null
+}
+
+const linkedNow = () => (readStatus()?.computers ?? []).filter((c) => c.connected)
+
+function current(settings = loadSettings(), remotes = linkedNow()) {
+  try { return cardFor(here(), remotes, settings) } catch (e) { console.error('read failed:', e.message); return undefined }
+}
+
+/** --feed: this computer's counts on stdout at every change, until the other side hangs up. */
+function feed() {
+  let last = ''
+  let lastAt = 0
+  let timer = null
+  const emit = (always) => {
+    timer = null
+    lastAt = Date.now()
+    let line
+    try { line = JSON.stringify(here()) } catch { return } // T3 busy writing: the next change tries again
+    if (line === last && !always) return
+    last = line
+    process.stdout.write(line + '\n')
+  }
+  for (const s of [process.stdin, process.stdout]) for (const e of ['end', 'close', 'error']) s.on(e, () => process.exit(0))
+  process.stdin.resume()
+  emit(true)
+  fs.watch(USERDATA, (_e, f) => {
+    if (f && f.startsWith('statev2.sqlite')) timer ??= setTimeout(emit, Math.max(2000, lastAt + FEED_THROTTLE_MS - Date.now()))
+  })
+  setInterval(() => emit(true), BACKSTOP_MS)
+}
+
+export function sshArgs(c) {
+  return ['-T', '-p', String(c.port), '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'ServerAliveInterval=30', '-o', 'ServerAliveCountMax=3', c.host, c.command]
+}
+
+/** One open ssh connection to another computer's --feed; it dials again by itself after a drop. */
+export class Link {
+  data = null
+  child = null
+  timers = {}
+  fails = 0
+  closed = false
+  constructor(computer, onChange, { start = spawn, graceMs = LINK_GRACE_MS, retryMs = 15_000, silentMs = LINK_SILENT_MS } = {}) {
+    Object.assign(this, { computer, onChange, start, graceMs, retryMs, silentMs })
+    this.dial()
+  }
+  after(name, ms, fn) { clearTimeout(this.timers[name]); this.timers[name] = setTimeout(fn, ms) }
+  dial() {
+    const child = this.start('ssh', sshArgs(this.computer), { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true })
+    this.child = child
+    let held = ''
+    let ended = false
+    const end = () => { if (!ended) { ended = true; this.lost() } }
+    child.on('error', end)
+    child.on('close', end)
+    child.stdin.on('error', () => {})
+    child.stdout.setEncoding('utf8')
+    child.stdout.on('data', (chunk) => {
+      const lines = (held + chunk).split('\n')
+      held = lines.pop().slice(-200_000)
+      for (const l of lines) this.got(parseFeed(l))
+    })
+    this.after('silent', this.silentMs, () => child.kill())
+  }
+  got(data) {
+    if (!data || this.closed) return
+    this.fails = 0
+    clearTimeout(this.timers.grace)
+    this.timers.grace = null
+    this.after('silent', this.silentMs, () => this.child.kill())
+    this.data = data
+    this.onChange()
+  }
+  lost() {
+    if (this.closed) return
+    clearTimeout(this.timers.silent)
+    if (this.data && !this.timers.grace) this.after('grace', this.graceMs, () => { this.timers.grace = null; this.data = null; this.onChange() })
+    this.after('retry', Math.min(BACKSTOP_MS, this.retryMs * 2 ** this.fails++), () => this.dial())
+  }
+  close() {
+    this.closed = true
+    for (const t of Object.values(this.timers)) clearTimeout(t)
+    this.child.kill()
+  }
 }
 
 async function once() {
@@ -501,9 +649,17 @@ function run() {
   let lastSent = 0
   let timer = null
   let discord = { at: null, error: null }
+  const links = new Map()
+  const remotes = () => [...links.values()].map((l) => l.data).filter(Boolean)
+  /** One link per computer switched on in the settings; none while the card is off. */
+  const relink = () => {
+    const want = new Map((settings.on ? settings.computers : []).filter((c) => c.on).map((c) => [JSON.stringify(c), c]))
+    for (const [k, l] of links) if (!want.has(k)) { l.close(); links.delete(k) }
+    for (const [k, c] of want) if (!links.has(k)) links.set(k, new Link(c, () => { writeStatus(); schedule() }))
+  }
   const push = () => {
     timer = null
-    const act = current(settings)
+    const act = current(settings, remotes())
     if (act === undefined) return
     const json = JSON.stringify(act)
     if (json === lastJson) return
@@ -534,16 +690,18 @@ function run() {
     fs.watch(path.dirname(SETTINGS_FILE), (_e, f) => {
       if (f !== settingsName) return
       clearTimeout(reloadTimer)
-      reloadTimer = setTimeout(() => { settings = loadSettings(); schedule(true) }, 150)
+      reloadTimer = setTimeout(() => { settings = loadSettings(); relink(); writeStatus(); schedule(true) }, 150)
     })
   } catch (e) { console.error('settings watch:', e.message) }
-  const writeStatus = () => writeJson(STATUS_FILE, { pid: process.pid, connected: p.ready, ...discord, sent: lastJson ? JSON.parse(lastJson) : null })
+  const writeStatus = () => writeJson(STATUS_FILE, { pid: process.pid, connected: p.ready, ...discord, sent: lastJson ? JSON.parse(lastJson) : null,
+    computers: [...links.values()].map((l) => ({ name: l.computer.name, connected: !!l.data, ...(l.data ?? { t3Open: false, ...NOTHING }) })) })
   const prevAnswer = p.onAnswer
   p.onAnswer = (a) => { prevAnswer(a); writeStatus() }
   const prevReady = p.onReady
   p.onReady = () => { prevReady(); writeStatus() }
+  relink()
   writeStatus()
-  process.on('exit', () => { try { fs.unlinkSync(STATUS_FILE) } catch {} })
+  process.on('exit', () => { for (const l of links.values()) l.close(); try { fs.unlinkSync(STATUS_FILE) } catch {} })
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0))
 }
 
@@ -572,20 +730,32 @@ export function readStatus(file = STATUS_FILE) {
  */
 export function settingsWindow({ port = PORT, idleMs = IDLE_EXIT_MS, open = true, file = SETTINGS_FILE, statusFile = STATUS_FILE } = {}) {
   let lastHit = Date.now()
+  const all = (st) => {
+    let local = null
+    try { local = here() } catch {}
+    return { local, counts: local && mergeCounts([local, ...(st?.computers ?? [])]) }
+  }
   const server = settingsServer({
     onHit: () => { lastHit = Date.now() },
     getState: () => {
       const settings = loadSettings(file)
-      let counts = null
-      try { counts = readCounts() } catch {}
-      const tok = counts ? tokens(counts, settings) : null
       const st = readStatus(statusFile)
+      const { local, counts } = all(st)
+      const tok = counts ? tokens(counts, settings) : null
+      const count = (c) => tally(c, settings).chats.length
       return {
         settings,
         preview: counts ? buildActivity(counts, settings) : null,
         tokens: tok && Object.fromEntries(Object.entries(tok).filter(([k]) => k !== '_t')),
         running: tok?._t.providers ?? [],
-        t3Open: t3Running(),
+        t3Open: !!local?.t3Open,
+        computers: [
+          { here: true, connected: true, t3Open: !!local?.t3Open, running: local ? count(local) : 0 },
+          ...settings.computers.map((c) => {
+            const l = st?.computers?.find((x) => x.name === c.name)
+            return { name: c.name, on: c.on, connected: !!l?.connected, t3Open: !!l?.t3Open, running: l ? count(l) : 0 }
+          })
+        ],
         helper: !!st,
         discord: { at: st?.at ?? null, error: st?.error ?? null, connected: !!st?.connected },
         sent: st?.sent ?? null,
@@ -593,10 +763,11 @@ export function settingsWindow({ port = PORT, idleMs = IDLE_EXIT_MS, open = true
       }
     },
     save: (next) => {
-      const settings = saveSettings(next, file)
-      let preview = null
-      try { preview = buildActivity(readCounts(), settings) } catch {}
-      return { settings, preview }
+      // the page only switches a computer on or off; what runs over ssh comes from the file alone
+      const computers = loadSettings(file).computers.map((c) => ({ ...c, on: next?.computers?.find?.((n) => n?.name === c.name)?.on ?? c.on }))
+      const settings = saveSettings({ ...next, computers }, file)
+      const { counts } = all(readStatus(statusFile))
+      return { settings, preview: counts ? buildActivity(counts, settings) : null }
     }
   })
   const url = () => `http://127.0.0.1:${server.address()?.port ?? port}/`
@@ -622,9 +793,10 @@ if (isMain) {
   const arg = process.argv[2]
   if (arg === '--print') {
     const s = loadSettings()
-    const counts = readCounts()
+    const counts = mergeCounts([here(), ...linkedNow()])
     console.log(JSON.stringify({ t3Open: t3Running(), settings: s, running: tally(counts, s).providers, activity: current(s) }, null, 2))
   } else if (arg === '--settings') settingsWindow()
+  else if (arg === '--feed') feed()
   else if (arg === '--once') once().catch((e) => { console.error(e.message); process.exit(1) })
   else run()
 }

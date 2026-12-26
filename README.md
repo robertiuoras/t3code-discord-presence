@@ -86,6 +86,7 @@ Run `node t3-discord-presence.mjs` from a systemd user unit. Reports welcome.
 | `smallPicture` | `ai`, `t3`, `none` | Corner badge |
 | `whenIdle` | `card`, `hide` | When nothing runs: show the idle lines, or no card |
 | `pausedUntil` | epoch ms | Card hidden until then |
+| `computers` | list | Other computers whose chats count too, see below |
 | `lines` | 4 strings, 128 chars max | Used when `look` is `custom` |
 | `buttons` | up to 2 `{label, url}` | `https://` links only; Discord hides buttons on your own view of your profile |
 
@@ -105,6 +106,19 @@ Tokens for `lines`:
 | `{project}` | first folder |
 | `{today}` | chats run today |
 | `{todaychats}` | "N chats" today |
+
+### Count several computers
+
+Chats on your other computers can count on the same card. Each needs this repo cloned, Node 22.5+, and an ssh login that works from here without a password prompt. Nothing has to be installed there and no port is opened: this copy keeps one ssh connection to each, and hears of a change when it happens. Add them to the settings file:
+
+```json
+"computers": [
+  { "name": "Desktop", "host": "me@desktop", "command": "node C:\\t3code-discord-presence\\t3-discord-presence.mjs --feed" },
+  { "name": "Mac mini", "host": "me@mini.local", "port": 22, "command": "/opt/homebrew/bin/node t3code-discord-presence/t3-discord-presence.mjs --feed" }
+]
+```
+
+`command` is what runs on that computer (full path to `node` if ssh does not find it). A computer that is asleep or offline stops counting after a minute and comes back by itself. The settings window lists them with a switch each.
 
 A line whose `{projects}` or `{where}` would come out empty is dropped.
 
