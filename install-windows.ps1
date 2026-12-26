@@ -15,10 +15,12 @@ $ver = [version]((& $node -v).TrimStart('v'))
 if ($ver -lt [version]'22.5.0') { throw "Node.js 22.5 or newer is needed (found $ver): https://nodejs.org" }
 
 $action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "//B `"$keep`" `"$node`" `"$script`"" -WorkingDirectory $dir
-$logon = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+# the account's own name: $env:USERDOMAIN is wrong in a remote (ssh) session
+$me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+$logon = New-ScheduledTaskTrigger -AtLogOn -User $me
 $logon.Delay = 'PT30S'
 # unlocking the PC also starts it if it is not running (IgnoreNew: no second copy)
-$unlock = New-CimInstance -CimClass (Get-CimClass -Namespace Root/Microsoft/Windows/TaskScheduler -ClassName MSFT_TaskSessionStateChangeTrigger) -ClientOnly -Property @{ StateChange = [uint32]8; UserId = "$env:USERDOMAIN\$env:USERNAME"; Enabled = $true }
+$unlock = New-CimInstance -CimClass (Get-CimClass -Namespace Root/Microsoft/Windows/TaskScheduler -ClassName MSFT_TaskSessionStateChangeTrigger) -ClientOnly -Property @{ StateChange = [uint32]8; UserId = $me; Enabled = $true }
 $set = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -Priority 7
 Register-ScheduledTask -TaskName 'T3DiscordPresence' -Action $action -Trigger $logon, $unlock -Settings $set -Force | Out-Null
 
