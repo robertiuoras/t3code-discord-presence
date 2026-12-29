@@ -38,5 +38,6 @@ Edit `~/.t3/discord-presence.json`; the running copy reloads it within a second.
 
 - The card must never show chat titles or message text; keep it to counts, AI/model names and folder names.
 - One copy runs at a time (PID lock in the temp folder). Do not start extra copies.
+- `connected: true` and `accepted` do not prove the card is visible: Discord answers the same when Settings > Activity Privacy > **Share my activity** is off. Never report it working until the user's Discord profile shows "Playing T3 Code".
 - Tests: `npm test` (no network, no Discord needed).
 - Uninstall: `uninstall-windows.ps1` or `uninstall-macos.sh` (keeps the settings file).

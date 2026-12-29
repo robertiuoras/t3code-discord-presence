@@ -130,6 +130,8 @@ node t3-discord-presence.mjs --once    # send it once and print Discord's answer
 npm test
 ```
 
+**Log says `accepted` but no card shows?** Discord accepts the card even when sharing is off, and tells this script nothing. In Discord open Settings > Activity Privacy and turn on **Share my activity**. Your own profile should then say "Playing T3 Code".
+
 Log: `%TEMP%\t3-discord-presence.log` (Windows) or `$TMPDIR/t3-discord-presence.log`. Current state: `~/.t3/discord-presence.status.json`.
 
 Environment overrides: `T3_PRESENCE_APP_ID` (your own Discord application), `T3_PRESENCE_SETTINGS`, `T3_PRESENCE_STATUS`, `T3_PRESENCE_PORT`.
